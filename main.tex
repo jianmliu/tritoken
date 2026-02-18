@@ -1,0 +1,433 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[
+    unicode=true,
+    bookmarks=true,
+    bookmarksnumbered=true,
+    bookmarksopen=true,
+    pdfpagemode=UseOutlines
+]{hyperref}
+\usepackage{bookmark}
+\usepackage{graphicx}
+\usepackage{color}
+
+\def\submission{1}  % comment/uncomment to toggle between working-draft and production versions
+
+\ifx\submission\undefined
+    \newcommand{\Chen}[1]{{\color{blue}[{\textbf{Chen:} #1}]}}
+\else
+    \newcommand{\Chen}[1]{}
+\fi
+
+\title{Decoupling Governance and Utility in Token Design: A Counterfactual UNI Policy Analysis}
+\author{Jianming Liu\\
+DefinanceX Capital
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This manuscript develops a counterfactual policy analysis for Uniswap's production governance stack, asking whether a mature single-token ecosystem can separate governance incentives from gas utility without a disruptive reset. We specify a tri-token mechanism with UNI as ecosystem token, UNG as non-transferable governance credential, and UNC as utility token for gas settlement, connected by a one-way route UNI--UNG--UNC. The framework yields three falsifiable predictions: permissionless UNI-to-UNG conversion increases active governance participation, utility-side role separation reduces gas-cost volatility in UNI terms, and no-emission UNG implies conversion-driven (rather than minting-driven) governance-share change. Evaluation combines ex-post empirical identification and ex-ante agent-based policy simulation. Although UNI is the narrative anchor, the contribution is a reusable governance-utility decoupling template applicable to broader protocol upgrades.
+\end{abstract}
+
+\section{Problem and Contribution}
+This paper conducts a counterfactual policy analysis grounded in Uniswap's production governance stack. UNI is used as a concrete reference system for mechanism design and empirical strategy; the analysis proposes a counterfactual upgrade path rather than describing the currently deployed architecture.
+
+Recent UNI governance episodes motivate the design problem. During the BNB deployment process, governance moved from chain deployment to bridge selection under tight timing and repeated procedure updates, eventually adopting Wormhole after a contested comparison with alternatives including LayerZero \cite{uniswap_bnb_bridge_2023,uniswap_bridge_assessment_2023}. The key point is not ex post bridge quality, but institutional coupling: infrastructure selection and governance power interacted through the same token.
+
+Protocol-fee governance shows similar friction. The 2022 fee-switch pilot proposed limited-scope activation \cite{uniswap_fee_switch_2022}; the 2024 activation track separated governance upgrade from immediate fee activation \cite{uniswap_activate_governance_2024}; and the 2025 UNIfication process linked fee activation and UNI burn \cite{uniswap_unification_2025,uniswap_unification_blog_2025}. Together, these episodes suggest that a single-token governance stack can face sequencing risk, coalition pressure, and implementation latency between approval and execution.
+
+In the current UNI governance process, voting power is delegation-based and does not require principal lockup, which preserves liquidity but also keeps governance weight transferable across decision windows \cite{uniswap_voting_guide,uniswap_governance_process_docs,uniswap_adversarial_circumstances}. Empirical studies of DAO governance confirm that such designs tend to produce high voting-power concentration: Fritsch et al.~\cite{fritsch2024} find that fewer than a dozen delegates can control a majority of voting weight in major protocols including Uniswap.
+
+At the micro-behavior level, transferable one-token governance permits buy-vote-sell cycles that weaken the link between voting power and long-horizon exposure. Austgen et al.~\cite{austgen2025} demonstrate that on-chain vote-buying through ``Dark DAO'' mechanisms is practically feasible for major DAOs. Forum records around major Uniswap decisions document large, time-sensitive shifts in delegated weight consistent with this channel \cite{uniswap_a16z_vote_intent_2023,uniswap_a16z_prop31_vote_2023,uniswap_delegate_logistics_2025}.
+
+Grant administration adds a third pressure channel. Funding proposals in 2022--2025 requested large operating budgets \cite{uniswap_create_foundation_2022,uniswap_complete_funding_2023,uniswap_unleashed_2025}, with subsequent disclosures showing material centralized administration costs \cite{uniswap_financials_q3_2025}. A foundation-centered pipeline can become difficult to scale: fixed operating cost rises, proposal-screening throughput becomes a bottleneck, and distributed governance information is underused.
+
+The architectural concern is interference across roles. If one token simultaneously carries ecosystem exposure, governance rights, and utility demand, then shocks from trading, gas consumption, and administration all propagate through the same balance sheet. In such coupling, utility users can implicitly bear governance-right premia in gas-facing demand even when they do not seek governance participation. The paper studies a counterfactual upgrade path in which UNI governance and Unichain utility are separated. Because Unichain currently uses ETH as native gas \cite{unichain_network_info,unichain_eth_gas}, UNI-denominated gas is modeled as a counterfactual policy option whose consequences are evaluated against the existing architecture.
+
+Existing mechanism families provide partial guidance but not a full migration template. Cong et al.~\cite{cong2021} model dynamic token adoption, Sockin and Xiong~\cite{sockin2023} analyze tokenization as a decentralization commitment device, and Gan et al.~\cite{gan2021} study optimal dual-token offering design. These frameworks establish that token-design choices have first-order effects on equilibrium outcomes, but do not address migrating a mature single-token ecosystem to a multi-role architecture.
+
+On the implementation side, vote-escrow systems such as Curve mitigate buy-vote-sell behavior through lock-based commitment (up to four years) but raise liquidity costs \cite{curveve}. Multi-token systems such as Berachain (BERA/BGT) demonstrate protocol-level role separation \cite{berachain}. Relative to both families, this paper's key distinction is twofold: (i) commitment via one-way conversion and non-transferable credentials rather than time locks, and (ii) governance incentives backed primarily by protocol cash flows rather than inflationary subsidies. The additional UNC layer addresses chain-level gas demand absent in governance-only contexts like CRV.
+
+Against this background, the contribution is threefold. First, we specify a tri-token mechanism with one-way conversion that separates exposure, governance, and gas settlement. Second, we provide a compact model that combines state-transition accounting with a behavioral extension for simulation. Third, we propose an integrated evaluation framework that combines empirical identification with policy-screening simulation under explicit stress scenarios.
+
+\section{Mechanism}
+The mechanism introduces three role-specific assets: UNI as ecosystem token, UNG as non-transferable governance credential, and UNC as Unichain gas token. The design target is functional separation with backward-compatible migration from a single-token starting point.
+
+The migration route is strictly one-way: UNI $\rightarrow$ UNG $\rightarrow$ UNC. UNI holders can convert into UNG to enter governance; governance exit is implemented through UNG-to-UNC conversion. UNG cannot be transferred or traded, has no initial allocation, and has no protocol minting. UNG balances therefore change only through entry conversion (UNI-to-UNG) and exit conversion (UNG-to-UNC). Reverse paths are disabled by protocol rule.
+
+On the utility side, users pay gas in UNC. Sequencers collect UNC fees, deduct operating costs, and send net captured UNC into split settlement: one tranche is burned, one is converted 1:1 to UNI for treasury replenishment, and any residual follows reserve logic. All other UNI/UNC exchanges occur at market prices. (In current production, Unichain gas is denominated in ETH \cite{unichain_network_info,unichain_eth_gas}; UNC-denominated gas is a counterfactual policy option \cite{uniswap_unification_blog_2025}.) One-way conversion creates asymmetric optionality, motivating a testable price-layering hypothesis: UNI trades at a systematic premium to UNC, with temporary deviations during stress or subsidy episodes.
+
+To reduce sequencer-side manipulation risk \cite{daian2020,roughgarden2021}, split parameters are set at the protocol level with hard bounds and on-chain enforcement; sequencers execute deterministic settlement, while ratio changes require governance-approved updates. Treasury operates dual inventories: UNI reserves buy UNC for ecosystem spending (e.g.\ gas subsidies), and a share of distributed UNC returns through sequencer capture and 1:1 conversion, closing a measurable policy loop.
+
+Gas profitability is allocated only to active UNG participants, aligning payout with governance effort. Since UNG is non-transferable, governance weight cannot be accumulated through secondary-market purchase. Entering governance requires converting UNI (sacrificing liquidity); exiting is one-way into UNC, and re-entry requires market repurchase of UNI, creating explicit exit-and-return frictions that deter buy-vote-sell behavior. UNC is intentionally utility-only, stripping governance premium from the gas asset to reduce effective transaction cost.
+
+At the macro-policy level, the design provides two control levers: (i)~the UNG governance-yield rate $i_t^G$ (UNI payout per active UNG unit), analogous to a policy rate, and (ii)~a repo-style UNC liquidity operation $o_t^C$ (net UNC purchases or sales against UNI). Jointly, these target participation depth, concentration, and utility-token price stability without changing UNG supply. Unlike BGT/BERA-style PoL systems \cite{berachain} that emphasize emission-based distribution, the long-run benchmark here is governance payout financed by protocol cash flows.
+
+Grant allocation is redesigned as an on-chain UNG-mediated incentive market: projects request budgets, commit milestone-verifiable deliverables, and compete for governance attention under transparent rules \cite{berachain,uniswap_unleashed_2025}. This shifts governance-token holders from passive observers of a centralized administrative process to active participants in ecosystem capital allocation.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{UNI.png}
+    \caption{Tri-token dynamics under the counterfactual upgrade path for the Uniswap ecosystem, showing role separation and one-way conversion pathways among UNI, UNG, and UNC.}
+    \label{fig:tritoken}
+\end{figure*}
+
+Figure~\ref{fig:tritoken} summarizes the role separation. In economic terms, UNI captures broad ecosystem exposure, UNG captures governance control and policy participation, and UNC captures transactional utility. Backward compatibility follows from the fact that a legacy ecosystem token can be treated as UNI at migration start, after which governance and gas roles are progressively externalized through conversion pathways rather than through a full protocol redesign.
+
+\section{Model}
+The model has two layers. The first is a compact accounting core for state transitions and policy accounting. The second is a behavioral extension used for policy simulation and stress testing.
+
+\subsection*{Core Accounting Layer}
+
+Let $U_t$, $G_t$, and $C_t$ denote circulating supplies of UNI, UNG, and UNC at time $t$. Let $x_t$ be aggregate UNI-to-UNG conversion, $y_t$ be UNG-to-UNC conversion, and $m_t$ be exogenous UNI net issuance. Supply accounting is:
+\begin{align}
+U_{t+1} &= U_t - x_t + m_t + w_t^U - b_t^U, \label{eq:uni_supply}\\
+G_{t+1} &= G_t + x_t - y_t, \label{eq:ung_supply}\\
+C_{t+1} &= C_t + y_t - g_t + s_t^C - b_t^C. \label{eq:unc_supply}
+\end{align}
+Here $g_t$ is effective gas spending in UNC, $s_t^C$ is net UNC replenishment from liquidity operations, $b_t^C$ is UNC burn from captured-fee settlement, $b_t^U$ is UNI burn, and $w_t^U$ is UNI distributed to active UNG governance participants.
+
+The governance path is strictly one-way. By protocol rule, $x_t\ge 0$, $y_t\ge 0$, reverse routes are disallowed, and UNG is non-transferable:
+\begin{equation}
+T_{ij,t}^{G}=0\quad \forall i\neq j.
+\label{eq:ung_nontransfer}
+\end{equation}
+At migration start, users hold UNI only:
+\begin{equation}
+g_{i,0}=0,\quad c_{i,0}=0\quad \forall i,\qquad G_0=0.
+\label{eq:initial_uni_only}
+\end{equation}
+UNG is therefore created only by UNI$\rightarrow$UNG conversion and reduced only by UNG$\rightarrow$UNC conversion.
+
+To include delegation, let $d_{ij,t}$ be the share of holder $i$ delegated to representative $j$, with $\sum_j d_{ij,t}=1$. Let $a_{i,t}\in\{0,1\}$ denote eligibility, and let $\nu_{j,t}^{\text{vote}}$ denote representative activity. Effective governance weight is:
+\begin{equation}
+\tilde{g}_{j,t}= \nu_{j,t}^{\text{vote}} \sum_i d_{ij,t}a_{i,t}g_{i,t}.
+\label{eq:deleg_power}
+\end{equation}
+This specification applies activity as a delegate-level multiplier on delegated eligible balances. Gas-profit payouts are proportional to delegated active governance weight. If there is no active eligible governance weight in a period, payout is set to zero by rule.
+
+On the utility side, users pay gas in UNC, sequencers collect UNC fees, and net captured UNC first enters split settlement; only the conversion tranche is converted to UNI through the protocol route. Treasury operations then choose how recovered UNI is split across burn, reserve, and governance payout.
+
+Let $N_t^C$ denote net captured UNC after mandatory costs. Let $\theta_t^{B}$ and $\theta_t^{X}$ be protocol-set burn and conversion shares, bounded by
+\begin{equation}
+0\le \theta_t^{B}\le 1,\quad 0\le \theta_t^{X}\le 1,\quad \theta_t^{B}+\theta_t^{X}\le 1.
+\label{eq:split_bounds}
+\end{equation}
+Settlement is rule-based:
+\begin{align}
+b_t^C &= \theta_t^{B}N_t^C, \\
+\chi_t^{C\to U} &= \theta_t^{X}N_t^C, \\
+r_t^{U} &= \chi_t^{C\to U}.
+\label{eq:split_settlement}
+\end{align}
+Only $\chi_t^{C\to U}$ uses the protocol 1:1 UNC$\rightarrow$UNI conversion route.
+
+Under these rules, UNI-only positions have market exposure without governance yield, while governance yield is tied to active UNG status. In symbols, if holder $i$ has $g_{i,t}=0$, then governance payout eligibility is zero in period $t$ by rule.
+
+Define the policy-rate analogue as
+\begin{equation}
+i_t^{G}\equiv
+\begin{cases}
+\dfrac{w_t^U}{\sum_j \tilde{g}_{j,t}}, & \sum_j \tilde{g}_{j,t}>0,\\[4pt]
+0, & \text{otherwise},
+\end{cases}
+\label{eq:policy_rate_ung}
+\end{equation}
+which maps aggregate UNI governance payout into per-unit active governance return.
+
+For UNC open-market operations, let $b_t^{C,+}$ be treasury UNC purchases (repo-style expansion) and $b_t^{C,-}$ be treasury UNC sales (reverse-repo-style absorption). The net policy flow is
+\begin{equation}
+o_t^C\equiv b_t^{C,+}-b_t^{C,-},\qquad s_t^C=s_t^{C,\text{base}}+o_t^C.
+\label{eq:repo_ops}
+\end{equation}
+This adds a macro-control interpretation to $s_t^C$: positive $o_t^C$ injects UNC liquidity support via both a gas-subsidy channel and a return channel, while negative $o_t^C$ withdraws liquidity through the return channel only, reflecting the practical asymmetry that a DAO treasury can repurchase UNC on-market but cannot impose direct fee surcharges on gas payers.
+
+Let $p_t^U$ and $p_t^C$ denote market prices of UNI and UNC. Rather than imposing deterministic ordering, the model treats the following as an empirical hypothesis under the one-way structure:
+\begin{equation}
+\mathbb{E}\!\left[p_t^U-p_t^C\right] > 0.
+\label{eq:price_order}
+\end{equation}
+To formalize the ``UNC leverage'' claim, define returns $r_t^k=\Delta\log p_t^k$ for $k\in\{U,C\}$ and estimate
+\begin{equation}
+r_t^C=\alpha+\beta r_t^U+\eta_t,\qquad \beta>1 \ \text{(hypothesis)}.
+\label{eq:unc_leverage}
+\end{equation}
+This interpretation is conditional: in some windows, treasury intervention, subsidy design, or liquidity frictions can flatten or reverse short-horizon relative moves.
+
+Finally, governance supply is fixed by design:
+\begin{equation}
+e_t=0\quad \forall t.
+\label{eq:no_emission}
+\end{equation}
+This removes treasury-driven UNG inflation and implies that governance-share reallocation is entirely conversion-driven.
+
+To track the funding mix directly, define a revenue-backing ratio for governance payout:
+\begin{equation}
+\rho_t^{\text{rev}}\equiv\frac{R_t^{U}}{w_t^U},
+\label{eq:rev_backing}
+\end{equation}
+where $R_t^{U}$ is UNI-equivalent protocol operating revenue available for payout financing (for example, fee and sequencer-related flows). The design objective is a high long-run $\rho_t^{\text{rev}}$, with subsidy financing used mainly as a temporary stabilization instrument.
+
+\subsection*{Falsifiable Absorption Proposition}
+To formalize the governance-liquidity tradeoff, define the stock-based UNG absorption rate
+\begin{equation}
+\omega_t^{G}\equiv \frac{G_t}{U_t+G_t}\in[0,1].
+\label{eq:ung_absorption}
+\end{equation}
+Define active governance quality as participation adjusted by concentration:
+\begin{equation}
+Q_t^{G}\equiv \left(\sum_j \tilde g_{j,t}\right)\left(1-H_t\right),\qquad
+H_t\equiv \sum_j\left(\frac{\tilde g_{j,t}}{\sum_m \tilde g_{m,t}}\right)^2,
+\label{eq:gov_quality}
+\end{equation}
+and let $D_t^{U}$ denote UNI market depth (for example, fixed-notional price-impact depth). Net governance efficiency is
+\begin{equation}
+\Xi_t\equiv Q_t^{G}-\lambda\!\left(D_0^{U}-D_t^{U}\right),\qquad \lambda>0.
+\label{eq:net_gov_eff}
+\end{equation}
+The paper's additional falsifiable proposition is: as $\omega_t^G$ rises, active governance quality increases while UNI market depth declines, and there exists an interior range $\omega^\star\in(0,1)$ that maximizes $\mathbb{E}[\Xi_t]$.
+
+Because UNG is counterfactual in the UNI case, empirical implementation uses observable proxies. In systems with explicit commitment states (for example lock-based or non-transfer governance balances), absorption is observed as the committed-share ratio. In UNI-only windows, absorption is proxied by delegation commitment:
+\begin{equation}
+\widetilde{\omega}_{t}^{G}\equiv 1-\text{Turnover}_{t}^{\text{vote}},\qquad
+\text{Turnover}_{t}^{\text{vote}}\equiv \frac{1}{2}\sum_j\left|\tilde s_{j,t}-\tilde s_{j,t-1}\right|,
+\label{eq:omega_proxy}
+\end{equation}
+where $\tilde s_{j,t}\equiv \tilde g_{j,t}/\sum_m\tilde g_{m,t}$. Lower vote-window turnover indicates a larger committed governance base under transferable voting claims.
+
+\subsection*{Behavioral Extension for Simulation}
+To increase behavioral realism without replacing the accounting core, we add an agent-based extension in the spirit of agent-based computational economics \cite{tesfatsion_judd_2006,farmer_foley_2009}. Each holder $i$ occupies one balance-dominant state $z_{i,t}\in\{U,G,C\}$ (UNI-dominant, UNG-active, or UNC-dominant), and uses bounded-rational utility comparisons across feasible states:
+\begin{align}
+\Pr(z_{i,t+1}=G\mid z_{i,t}=U) &= \sigma\!\left(\frac{V_{i,t}^{G}-V_{i,t}^{U}}{\tau_i}+\phi_i(m_{d(i),t}-\bar m)\right), \label{eq:abm_u2g}\\
+\Pr(z_{i,t+1}=C\mid z_{i,t}=G) &= \sigma\!\left(\frac{V_{i,t}^{C}-V_{i,t}^{G}}{\tau_i}\right), \qquad
+\Pr(z_{i,t+1}=U\mid z_{i,t}=C)=\sigma\!\left(\frac{V_{i,t}^{U}-V_{i,t}^{C}-\chi_i}{\tau_i}\right), \label{eq:abm_g2c}
+\end{align}
+where $\sigma(\cdot)$ is the logistic link, $\tau_i$ is an idiosyncratic decision temperature, $m_{d(i),t}$ is delegate-network participation signal, and $\chi_i$ captures one-way-exit friction from UNC back to UNI.
+
+Agent state values are updated by realized period payoff:
+\begin{equation}
+V_{i,t+1}^{s}=(1-\alpha_i)V_{i,t}^{s}+\alpha_i r_{i,t}^{s},\qquad s\in\{U,G,C\},
+\label{eq:abm_learning}
+\end{equation}
+with heterogeneous learning rates $\alpha_i$.
+
+Utility demand is generated by application and user agents:
+\begin{equation}
+g_t=\xi_0+\xi_1 A_t-\xi_2 p_t^C+\xi_3 s_t^{\text{sub}}+\epsilon_t^{g},
+\label{eq:abm_gas}
+\end{equation}
+where $A_t$ is ecosystem activity and $s_t^{\text{sub}}$ captures temporary gas sponsorship intensity. UNI and UNC prices follow stochastic-return processes with state-dependent volatility:
+\begin{equation}
+r_t^k=\mu_t^k+\sigma_t^k\varepsilon_t^k,\qquad
+p_{t+1}^k=p_t^k\exp(r_t^k),\qquad k\in\{U,C\},
+\label{eq:abm_price}
+\end{equation}
+where $\mu_t^k$ depends on transition flows and policy actions, and $\sigma_t^k$ increases in absolute return and stress shocks. Treasury policy closes the loop with feedback updates:
+\begin{equation}
+i_{t+1}^G=i_t^G+\kappa_G\!\left(G^\star-\sum_j\tilde g_{j,t}\right),\qquad
+o_{t+1}^C=o_t^C+\kappa_C\!\left(\Delta^\star-\Delta_t^{UC}\right),
+\label{eq:abm_policy_feedback}
+\end{equation}
+where $G^\star$ is a governance-participation target and $\Delta^\star$ is a target UNI--UNC premium corridor center.
+In the simulation, $i_t^G$ is treated as a policy-controlled yield rate that the DAO adjusts via this rule; the equilibrium identity in Eq.~\eqref{eq:policy_rate_ung} then pins down the implied payout $w_t^U=i_t^G\sum_j\tilde g_{j,t}$.
+Both instruments are bounded by a policy corridor ($i_t^G\in[i_{\min},i_{\max}]$, $o_t^C\in[-\bar o,\bar o]$) reflecting finite treasury capacity, analogous to effective-lower-bound and ceiling-rate constraints in central-bank interest-rate corridors.
+This extension yields simulation-ready dynamics while preserving falsifiable links to Eqs.~\eqref{eq:gov_hhi}, \eqref{eq:seq_passthrough}, \eqref{eq:burn_split}, and \eqref{eq:rev_backing}.
+
+\section{Evaluation}
+Evaluation is organized as a two-layer design. The empirical layer tests whether role separation changes observed outcomes in comparable ecosystems. The simulation layer stress-tests policy rules before deployment and provides sign/magnitude priors for empirical implementation.
+
+\subsection*{Empirical Identification}
+Within this protocol, governance-doc references pin down rule primitives and eligibility mechanics, and forum-window references provide timestamped episodes for event-time tests of delegate-flow elasticity and concentration shifts around high-salience votes \cite{uniswap_voting_guide,uniswap_governance_process_docs,uniswap_adversarial_circumstances,uniswap_a16z_vote_intent_2023,uniswap_a16z_prop31_vote_2023,uniswap_delegate_logistics_2025}.
+
+At the ecosystem-time level, a baseline panel specification is:
+\begin{equation}
+Y_{c,t}=\alpha_c+\lambda_t+\beta D_{c,t}+\Gamma'X_{c,t}+\varepsilon_{c,t},
+\label{eq:did_twfe}
+\end{equation}
+where $D_{c,t}$ indicates post-adoption periods for the tri-token design. Outcomes include participation depth, governance concentration, gas-cost stability, conversion-driven governance-share reallocation, relative UNI--UNC price dynamics, sequencer split compliance, and payout funding composition. In cross-design comparisons, ve-style systems serve as a benchmark for long-horizon alignment under explicit lockups.
+
+Governance concentration is measured on delegated effective weights:
+\begin{equation}
+H_{c,t}=\sum_{j\in\mathcal{R}_{c,t}} \tilde{s}_{j,c,t}^{2},\qquad
+\tilde{s}_{j,c,t}=\frac{\tilde{g}_{j,c,t}}{\sum_m \tilde{g}_{m,c,t}}.
+\label{eq:gov_hhi}
+\end{equation}
+Lower $H_{c,t}$ indicates lower concentration in the delegate network.
+
+UNI-side market depth is measured at fixed notional $\kappa$ by
+\begin{equation}
+D_{c,t}^{U}(\kappa)\equiv \frac{\kappa}{\left|\Delta p_{c,t}^{U}(\kappa)\right|},
+\label{eq:depth_measure}
+\end{equation}
+where $\Delta p_{c,t}^{U}(\kappa)$ is execution-price impact for notional $\kappa$ (constructed from on-chain pool states and/or exchange order-book snapshots).
+
+Sequencer-route implementation quality is monitored by one-to-one passthrough on the conversion tranche:
+\begin{equation}
+\delta_{c,t}^{1:1}\equiv\frac{r_{c,t}^{U}}{\theta_{c,t}^{X}N_{c,t}^{C}}-1.
+\label{eq:seq_passthrough}
+\end{equation}
+Values close to zero indicate route integrity.
+
+Burn-split compliance is tracked by
+\begin{equation}
+\delta_{c,t}^{B}\equiv\frac{b_{c,t}^{C}}{N_{c,t}^{C}}-\theta_{c,t}^{B}.
+\label{eq:burn_split}
+\end{equation}
+Values close to zero indicate that sequencer settlement follows the policy ratio rather than discretionary behavior.
+
+Price-layering and leverage are evaluated with the premium series $\Delta_t^{UC}\equiv p_t^U-p_t^C$ and the return-sensitivity coefficient $\beta$ from Eq.~\eqref{eq:unc_leverage}. The design prediction is a positive average premium and state-dependent periods with $\beta>1$.
+
+Macro-policy transmission is evaluated around changes in the governance-yield instrument $i_t^G$ (Eq.~\eqref{eq:policy_rate_ung}) and repo intensity $o_t^C$ (Eq.~\eqref{eq:repo_ops}). A practical test is whether increases in $i_t^G$ raise active governance mass, and whether positive $o_t^C$ reduces short-horizon UNC stress indicators.
+
+For the absorption proposition in Eqs.~\eqref{eq:ung_absorption}--\eqref{eq:net_gov_eff}, a direct implementation uses observed or proxy absorption $\widetilde{\omega}_{c,t}^{G}$ from Eq.~\eqref{eq:omega_proxy}:
+\begin{align}
+Q_{c,t}^{G} &= \alpha_c+\lambda_t+\beta_Q \widetilde{\omega}_{c,t}^{G}+\Gamma_Q'X_{c,t}+\varepsilon_{c,t}^{Q}, \\
+D_{c,t}^{U} &= \alpha_c+\lambda_t+\beta_D \widetilde{\omega}_{c,t}^{G}+\Gamma_D'X_{c,t}+\varepsilon_{c,t}^{D}, \\
+\Xi_{c,t} &= \alpha_c+\lambda_t+\theta_1 \widetilde{\omega}_{c,t}^{G}+\theta_2(\widetilde{\omega}_{c,t}^{G})^2+\Gamma_\Xi'X_{c,t}+\varepsilon_{c,t}^{\Xi}.
+\label{eq:absorption_tests}
+\end{align}
+The falsifiable sign restrictions are $\beta_Q>0$, $\beta_D<0$, and $(\theta_1,\theta_2)$ consistent with an interior optimum (empirically, $\theta_1>0$ and $\theta_2<0$ under quadratic approximation).
+
+To address endogeneity in governance commitment, a first-stage design uses predetermined governance-rule shocks:
+\begin{equation}
+\widetilde{\omega}_{c,t}^{G}=\alpha_c+\lambda_t+\Pi' Z_{c,t}+\Gamma_Z'X_{c,t}+u_{c,t},
+\label{eq:absorption_first_stage}
+\end{equation}
+where $Z_{c,t}$ includes pre-announced changes in governance thresholds, delegation infrastructure rollouts, and rule-bound eligibility windows. If first-stage relevance is weak, absorption estimates are interpreted as associational rather than causal.
+
+For cross-design comparisons, additional metrics include: the revenue-backing ratio $\rho_t^{\text{rev}}$ (Eq.~\eqref{eq:rev_backing}), governance-participation persistence (ve alignment test), utility-layer governance premium, and grant-related outcomes (administrative intensity, budget-to-milestone realization). For staggered adoption settings, estimators robust to treatment-effect heterogeneity are preferred \cite{sunabraham2021,callawaysantanna2021}.
+
+\subsection*{Simulation Protocol and Illustration}
+As an ex-ante complement to reduced-form estimation, we implement a policy-screening agent-based simulation built from Eqs.~\eqref{eq:abm_u2g}--\eqref{eq:abm_policy_feedback}. The simulation starts from UNI-only initial conditions (Eq.~\eqref{eq:initial_uni_only}), calibrates to pre-period moments, and compares three scenarios: single-token, tri-token without feedback, and tri-token with active feedback on $i_t^G$ and $o_t^C$. To isolate feedback effects, coalition-shock intensity and execution-layer settlement noise are held constant across tri-token variants.
+
+We run 5,000 holder agents, 30 delegates, 120 periods, and 120 seeds per scenario. Table~\ref{tab:abm_summary} and Figure~\ref{fig:abm_paths} report post-burn-in outcomes. Relative to tri-token without feedback, tri-token with feedback typically increases active governance mass and reduces concentration risk in delegate networks, while both tri-token variants preserve low settlement-route compliance errors under the constant-noise setting. The price paths also show persistent UNI--UNC layering in median trajectories with higher short-horizon UNC volatility, consistent with the utility-token leverage channel implied by one-way conversion and policy feedback.
+
+Active governance mass is 0.422 in the single-token baseline because holding UNI confers voting weight without opt-in. The tri-token figures (0.113 with feedback, 0.029 without) reflect a stricter revealed-preference measure. The relevant comparison uses governance quality $Q_t^{G}$ (Eq.~\eqref{eq:gov_quality}): with feedback, $Q_t^{G}\approx 0.113\times(1-0.044)=0.108$ versus $0.422\times(1-0.523)=0.201$ for single-token, narrowing the gap once concentration ($H=0.044$ vs.\ $0.523$) is penalized. This interpretation is directional; the mechanism-level claim that non-transferable UNG attenuates buy-vote-sell behavior requires post-adoption measurement.
+
+The revenue-backing ratio in Table~\ref{tab:abm_summary} should be read jointly with participation levels. In particular, very high $\rho_t^{\text{rev}}$ in the tri-token/no-feedback scenario partly reflects a small payout denominator when active governance mass is low, not necessarily superior governance performance.
+
+\input{simulation/results/abm_table.tex}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.48\linewidth]{simulation/results/abm_core_paths.png}\hfill
+    \includegraphics[width=0.48\linewidth]{simulation/results/abm_price_paths.png}
+    \caption{Left: simulation path distributions for governance mass, concentration, gas cost, and revenue-backing ratio.
+    Right: UNI/UNC price and volatility paths. All panels show median with 10th--90th percentile bands across 120 seeds.}
+    \label{fig:abm_paths}
+\end{figure*}
+
+\subsection*{Robustness and Implementation}
+Empirical robustness includes pre-trend tests, placebo adoption dates, alternative concentration definitions, and exclusion of market-stress windows. Simulation robustness should vary liquidity-preference distributions, delegate-network topology, policy-rule gains $(\kappa_G,\kappa_C)$, and shock intensities to report sensitivity envelopes instead of single-point conclusions. The current manuscript defines this protocol and provides an illustrative calibration; final estimation remains contingent on audited on-chain panels.
+
+\section{Limitations}
+The framework has clear limits. It is a counterfactual policy analysis anchored in a single production system (Uniswap), so external validity must be established case by case. Identification also depends on implementation timing: if adoption responds endogenously to stress, naive treatment estimates will be biased. Measurement risk remains non-trivial because delegation networks, off-chain coordination, and address labeling all introduce noise. The simulation layer is calibration-dependent and should be interpreted as policy-screening evidence rather than structural causal proof. Finally, several key tests require complete fee-routing and grant-execution traces; where data are partial, conclusions should be interpreted as directional evidence rather than structural proof.
+
+\section{Conclusion}
+This paper proposes a practical upgrade logic for mature token ecosystems: separate ecosystem exposure, governance rights, and utility demand, while preserving migration continuity from a single-token origin. The UNI case serves as a concrete production-system anchor for counterfactual policy analysis, not a factual description of current protocol architecture. Methodologically, the manuscript uses a dual evaluation logic: empirical identification for realized outcomes and agent-based simulation for policy-screening under stress. The main output is a falsifiable mechanism template that other ecosystems can adapt and evaluate under their own governance rules, treasury constraints, and data environments.
+
+\begingroup
+\footnotesize
+\begin{thebibliography}{99}
+\bibitem{curveve} 
+Curve Finance. \emph{Vote-Escrow (ve) CRV Tokenomics}. Accessed from https://curve.fi/whitepaper, 2020.
+
+\bibitem{berachain} 
+Berachain. \emph{Berachain: Proof of Liquidity Whitepaper}. Accessed from https://berachain.com/whitepaper, 2023.
+
+\bibitem{tesfatsion_judd_2006}
+Tesfatsion, L., and Judd, K. L. (eds.). \emph{Handbook of Computational Economics, Volume 2: Agent-Based Computational Economics}. Elsevier, 2006.
+
+\bibitem{farmer_foley_2009}
+Farmer, J. D., and Foley, D. \emph{The economy needs agent-based modelling}. Nature, 460, 685--686, 2009.
+
+\bibitem{uniswap_bnb_bridge_2023}
+0xPlasma Labs. \emph{[RFC Update] Deploy Uniswap v3 (1\%, 0.3\%, 0.05\%, 0.01\%) on BNB Chain (Binance)}. Uniswap Governance Forum, January 2023. Accessed from https://gov.uniswap.org/t/rfc-update-deploy-uniswap-v3-1-0-3-0-05-0-01-on-bnb-chain-binance/19734.
+
+\bibitem{uniswap_bridge_assessment_2023}
+Uniswap Community. \emph{Cross-Chain Bridge Assessment Process}. Uniswap Governance Forum, January 2023. Accessed from https://gov.uniswap.org/t/cross-chain-bridge-assessment-process/20148.
+
+\bibitem{uniswap_fee_switch_2022}
+Uniswap Community. \emph{Making Protocol Fees Operational}. Uniswap Governance Forum, August 2022. Accessed from https://gov.uniswap.org/t/making-protocol-fees-operational/21198.
+
+\bibitem{uniswap_create_foundation_2022}
+Dev Team. \emph{[Governance Proposal] Create the Uniswap Foundation}. Uniswap Governance Forum, August 2022. Accessed from https://gov.uniswap.org/t/governance-proposal-create-the-uniswap-foundation/17499.
+
+\bibitem{uniswap_complete_funding_2023}
+Uniswap Foundation. \emph{[Governance Proposal] Complete Initial Funding of the Uniswap Foundation}. Uniswap Governance Forum, October 2023. Accessed from https://gov.uniswap.org/t/governance-proposal-complete-initial-funding-of-the-uniswap-foundation/22020.
+
+\bibitem{uniswap_unleashed_2025}
+Uniswap Foundation. \emph{[Governance Proposal] Uniswap Unleashed}. Uniswap Governance Forum, March 2025. Accessed from https://gov.uniswap.org/t/governance-proposal-uniswap-unleashed/25251.
+
+\bibitem{uniswap_financials_q3_2025}
+Uniswap Foundation. \emph{Uniswap Foundation: Summary Q3'2025 Financials}. Uniswap Governance Forum, November 2025. Accessed from https://gov.uniswap.org/t/uniswap-foundation-summary-q3-2025-financials/25921.
+
+\bibitem{uniswap_activate_governance_2024}
+Uniswap Foundation. \emph{[Temperature Check] Activate Uniswap Protocol Governance}. Uniswap Governance Forum, February 2024. Accessed from https://gov.uniswap.org/t/temperature-check-activate-uniswap-protocol-governance/22936.
+
+\bibitem{uniswap_unification_2025}
+Uniswap Foundation. \emph{UNIfication Proposal}. Uniswap Governance Forum, November 2025. Accessed from https://gov.uniswap.org/t/unification-proposal/25881.
+
+\bibitem{uniswap_unification_blog_2025}
+Uniswap Labs. \emph{UNIfication}. Uniswap Blog, November 2025. Accessed from https://blog.uniswap.org/unification.
+
+\bibitem{uniswap_voting_guide}
+Uniswap Docs. \emph{Beginners' Guide to Voting}. Accessed from https://docs.uniswap.org/concepts/governance/guide-to-voting (accessed February 2026).
+
+\bibitem{uniswap_governance_process_docs}
+Uniswap Docs. \emph{Governance Process}. Accessed from https://docs.uniswap.org/concepts/governance/process (accessed February 2026).
+
+\bibitem{uniswap_adversarial_circumstances}
+Uniswap Docs. \emph{Adversarial Circumstances}. Accessed from https://docs.uniswap.org/concepts/governance/adversarial-circumstances (accessed February 2026).
+
+\bibitem{uniswap_a16z_vote_intent_2023}
+a16z. \emph{Comment on BNB deployment/bridge discussion}. Uniswap Governance Forum, January 2023. Accessed from https://gov.uniswap.org/t/rfc-update-deploy-uniswap-v3-1-0-3-0-05-0-01-on-bnb-chain-binance/19734/78.
+
+\bibitem{uniswap_a16z_prop31_vote_2023}
+a16z. \emph{Comment on Proposal 31 voting update}. Uniswap Governance Forum, February 2023. Accessed from https://gov.uniswap.org/t/rfc-update-deploy-uniswap-v3-1-0-3-0-05-0-01-on-bnb-chain-binance/19734/88.
+
+\bibitem{uniswap_delegate_logistics_2025}
+Uniswap Foundation. \emph{Governance logistics improvements (delegate-flow update)}. Uniswap Governance Forum, August 2025. Accessed from https://gov.uniswap.org/t/rfc-governance-logistics-improvements/25737/17.
+
+\bibitem{unichain_network_info}
+Unichain Docs. \emph{Network Information}. Accessed from https://docs.unichain.org/docs/technical-information/network-information (accessed February 2026).
+
+\bibitem{unichain_eth_gas}
+Uniswap Labs. \emph{How to fund your wallet and bridge to Unichain}. Uniswap Support, updated November 2025. Accessed from https://support.uniswap.org/hc/en-us/articles/37018755625869-How-to-fund-your-wallet-and-bridge-to-Unichain.
+
+\bibitem{sunabraham2021}
+Sun, L., and Abraham, S. \emph{Estimating Dynamic Treatment Effects in Event Studies with Heterogeneous Treatment Effects}. Journal of Econometrics, 225(2), 175-199, 2021.
+
+\bibitem{callawaysantanna2021}
+Callaway, B., and Sant'Anna, P. H. C. \emph{Difference-in-Differences with Multiple Time Periods}. Journal of Econometrics, 225(2), 200-230, 2021.
+
+\bibitem{cong2021}
+Cong, L. W., Li, Y., and Wang, N. \emph{Tokenomics: Dynamic Adoption and Valuation}. The Review of Financial Studies, 34(3), 1105-1155, 2021.
+
+\bibitem{sockin2023}
+Sockin, M., and Xiong, W. \emph{Decentralization through Tokenization}. The Journal of Finance, 78(1), 247-299, 2023.
+
+\bibitem{gan2021}
+Gan, J. R., Tsoukalas, G., and Netessine, S. \emph{Initial Coin Offerings, Speculation, and Asset Tokenization}. Management Science, 67(2), 914-931, 2021.
+
+\bibitem{fritsch2024}
+Fritsch, R., Muller, M., and Wattenhofer, R. \emph{Analyzing Voting Power in Decentralized Governance: Who Controls DAOs?} Blockchain: Research and Applications, 5(2), 100208, 2024.
+
+\bibitem{austgen2025}
+Austgen, J., Fabrega, A., Allen, S., Babel, K., Kelkar, M., and Juels, A. \emph{DAO Decentralization: Voting-Bloc Entropy, Bribery, and Dark DAOs}. Proceedings of the 34th USENIX Security Symposium, 2025.
+
+\bibitem{daian2020}
+Daian, P., Goldfeder, S., Kell, T., Li, Y., Zhao, X., Bentov, I., Breidenbach, L., and Juels, A. \emph{Flash Boys 2.0: Frontrunning in Decentralized Exchanges, Miner Extractable Value, and Consensus Instability}. Proceedings of the 2020 IEEE Symposium on Security and Privacy, 910-927, 2020.
+
+\bibitem{roughgarden2021}
+Roughgarden, T. \emph{Transaction Fee Mechanism Design}. Proceedings of the 22nd ACM Conference on Economics and Computation (EC '21), 792-812, 2021.
+
+\end{thebibliography}
+\endgroup
+
+\end{document}

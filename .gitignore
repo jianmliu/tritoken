@@ -1,0 +1,22 @@
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+*.bbl
+*.blg
+*.toc
+
+# PDF (regenerable)
+main.pdf
+
+# Claude settings
+.claude/
+
+# Firecrawl cache
+.firecrawl/
+
+# OS files
+.DS_Store
